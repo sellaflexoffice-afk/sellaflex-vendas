@@ -16,6 +16,15 @@ nav{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.tab.active{background:#15
 .auth{max-width:430px;margin:9vh auto}.logo{font-size:30px;font-weight:900;margin-bottom:6px}
 @media(max-width:800px){.grid{grid-template-columns:repeat(2,1fr)}.formgrid{grid-template-columns:1fr}.full{grid-column:auto}.wrap{padding:12px}.value{font-size:20px}}
 @media(max-width:480px){.grid{grid-template-columns:1fr 1fr}.bar{padding:12px}.brand{font-size:18px}.card{padding:13px}.panel{padding:14px}}
+
+#historyTable .sale-actions{position:sticky;right:0;background:#fff;z-index:1;box-shadow:-3px 0 5px #18212b12}
+#historyTable .sale-actions div{display:flex;gap:5px}
+#historyTable .sale-actions button{padding:8px 10px;font-size:13px}
+#saleEditDialog{width:min(660px,calc(100% - 24px));max-height:90vh;overflow:auto;border:1px solid #e4e9ef;border-radius:16px;padding:20px;color:#18212b}
+#saleEditDialog::backdrop{background:#18212b88}
+#saleEditDialog textarea{width:100%;padding:12px;border:1px solid #ccd5df;border-radius:10px;font:inherit;resize:vertical}
+#saleEditDialog .dialog-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+@media(max-width:600px){#historyTable .sale-actions div{flex-direction:column}#saleEditDialog{padding:14px}}
 </style></head><body>
 <div id="app">
 <header><div class="bar"><div class="brand">Sella<span>Flex</span> Vendas</div></div></header>
@@ -73,6 +82,28 @@ nav{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.tab.active{background:#15
 </div>
 </section>
 </main></div>
+<dialog id="saleEditDialog" aria-labelledby="saleEditTitle">
+<div class="row"><h2 id="saleEditTitle" style="margin:0 0 14px">Editar venda</h2><button type="button" class="ghost" onclick="closeSaleEdit()" aria-label="Fechar">✕</button></div>
+<div id="saleEditError" class="hidden" role="alert"></div>
+<form id="saleEditForm" onsubmit="saveSaleEdit(event)">
+<div class="formgrid">
+<div><label for="eDate">Data</label><input id="eDate" type="date" required></div>
+<div><label for="eClient">Cliente</label><input id="eClient" required></div>
+<div><label for="eProduct">Produto / serviço</label><input id="eProduct" required></div>
+<div><label for="eCat">Categoria</label><input id="eCat" list="editCategories"><datalist id="editCategories"><option value="Produto"><option value="Manutenção"><option value="Serviço"><option value="Outro"></datalist></div>
+<div><label for="eQty">Quantidade</label><input id="eQty" type="number" step="any" min="0.000001" required oninput="editSaleTotal()"></div>
+<div><label for="eUnit">Valor unitário</label><input id="eUnit" type="number" step="any" min="0" required oninput="editSaleTotal()"></div>
+<div><label for="eDisc">Desconto</label><input id="eDisc" type="number" step="any" min="0" required oninput="editSaleTotal()"></div>
+<div><label for="eFrete">Frete recebido</label><input id="eFrete" type="number" step="any" min="0" required oninput="editSaleTotal()"></div>
+<div><label for="ePay">Forma de pagamento</label><input id="ePay" list="editPayments"><datalist id="editPayments"><option value="Pix"><option value="Cartão"><option value="Boleto"><option value="Dinheiro"><option value="Transferência"><option value="Outro"></datalist></div>
+<div><label for="eStatus">Status do pagamento</label><select id="eStatus" onchange="editStatusChanged()"><option>Pago</option><option>A receber</option></select></div>
+<div><label for="eDue">Vencimento</label><input id="eDue" type="date"></div>
+<div><label for="ePaid">Data do pagamento</label><input id="ePaid" type="date"></div>
+<div class="full"><label for="eObs">Observações</label><textarea id="eObs" rows="3"></textarea></div>
+</div>
+<div class="total">Total da venda: <span id="eTotal">R$ 0,00</span></div>
+<div class="dialog-actions"><button type="button" class="ghost" onclick="closeSaleEdit()">Cancelar</button><button type="submit" id="eSave" class="primary">Salvar alterações</button></div>
+</form></dialog>
 <script>
 let sb = null;
 let sales = [];
@@ -165,11 +196,11 @@ function renderDash(){
 }
 function table(rows,actions){
   if(!rows.length)return '<p class="muted">Nenhuma venda registrada.</p>';
-  return '<table><thead><tr><th>Data</th><th>Cliente</th><th>Produto/serviço</th><th>Qtd.</th><th>Venda</th><th>Frete</th><th>Total</th><th>Pagamento</th>'+(actions?'<th></th>':'')+'</tr></thead><tbody>'+
+  return '<table><thead><tr><th>Data</th><th>Cliente</th><th>Produto/serviço</th><th>Qtd.</th><th>Venda</th><th>Frete</th><th>Total</th><th>Pagamento</th>'+(actions?'<th class="sale-actions">Ações</th>':'')+'</tr></thead><tbody>'+
     rows.map(function(s){
       const pay=s.status_pagamento==='A receber' ? (s.data_vencimento?'A receber até '+new Date(s.data_vencimento+'T12:00:00').toLocaleDateString('pt-BR'):'A receber') : 'Pago';
       return '<tr><td>'+new Date(s.data_venda+'T12:00:00').toLocaleDateString('pt-BR')+'</td><td>'+esc(s.cliente)+'</td><td>'+esc(s.produto)+'</td><td>'+s.quantidade+'</td><td>'+brl(calc(s))+'</td><td>'+brl(s.frete)+'</td><td><b>'+brl(paymentAmount(s))+'</b></td><td>'+pay+'</td>'+
-      (actions?'<td><button class="danger" onclick="delSale('+s.id+')">Excluir</button></td>':'')+'</tr>';
+      (actions?'<td class="sale-actions"><div><button class="ghost" onclick="editSale('+s.id+')">Editar</button><button class="danger" onclick="delSale('+s.id+')">Excluir</button></div></td>':'')+'</tr>';
     }).join('')+'</tbody></table>';
 }
 function paymentBadge(s){
@@ -201,10 +232,13 @@ function renderPaymentSummary(){
     '</tbody></table>':'<p class="muted">Nenhum pagamento pendente. 👍</p>';
 }
 async function markPaid(id){
-  const r=await sb.from('vendas').update({status_pagamento:'Pago',data_pagamento:iso(new Date())}).eq('id',id);
-  if(r.error){notice(r.error.message,'error');return;}
-  notice('Pagamento marcado como recebido.');
-  await loadData();
+  try {
+    const r=await sb.from('vendas').update({status_pagamento:'Pago',data_pagamento:iso(new Date())}).eq('id',id).select('id');
+    if(r.error)throw new Error(r.error.message);
+    if(!Array.isArray(r.data)||r.data.length!==1)throw new Error('Não foi possível atualizar esta venda. Verifique a conexão ou as permissões.');
+    notice('Pagamento marcado como recebido.');
+    await loadData();
+  } catch(e){notice(e.message||'Erro ao atualizar pagamento.','error');}
 }
 function renderWeeklySummary(){
   const box=document.getElementById('weeklySummary');
@@ -405,12 +439,104 @@ async function saveSale(){
   await loadData();
   showTab('dash');
 }
+let editingSale=null;
+let editBusy=false;
+const editFields={data_venda:'eDate',cliente:'eClient',produto:'eProduct',categoria:'eCat',quantidade:'eQty',valor_unitario:'eUnit',desconto:'eDisc',frete:'eFrete',forma_pagamento:'ePay',status_pagamento:'eStatus',data_vencimento:'eDue',data_pagamento:'ePaid',observacoes:'eObs'};
+const editNumbers=new Set(['quantidade','valor_unitario','desconto','frete']);
+function editEl(id){return document.getElementById(id);}
+function editError(message){
+  const el=editEl('saleEditError');
+  el.textContent=message||'';
+  el.className=message?'error':'hidden';
+}
+function editSaleTotal(){
+  const value=id=>Number(editEl(id).value||0);
+  editEl('eTotal').textContent=brl(value('eQty')*value('eUnit')-value('eDisc')+value('eFrete'));
+}
+function editSale(id){
+  if(editBusy)return;
+  const sale=sales.find(s=>String(s.id)===String(id));
+  if(!sale){notice('Venda não encontrada. Atualize a lista.','error');return;}
+  editingSale={...sale};
+  const status=editEl('eStatus');
+  if(!Array.from(status.options).some(o=>o.value===sale.status_pagamento)){
+    const option=document.createElement('option');
+    option.value=sale.status_pagamento;option.textContent=sale.status_pagamento;
+    status.appendChild(option);
+  }
+  Object.entries(editFields).forEach(([key,id])=>{editEl(id).value=sale[key]??'';});
+  editError('');
+  editSaleTotal();
+  editEl('saleEditDialog').showModal();
+}
+function closeSaleEdit(){
+  if(editBusy)return;
+  editingSale=null;
+  editEl('saleEditDialog').close();
+}
+function editStatusChanged(){
+  if(editEl('eStatus').value==='Pago'){
+    if(!editEl('ePaid').value)editEl('ePaid').value=iso(new Date());
+  }else if(editEl('eStatus').value==='A receber'){
+    editEl('ePaid').value='';
+    if(!editEl('eDue').value)editEl('eDue').value=iso(addDays(new Date(),7));
+  }
+}
+function saleChanges(original){
+  const payload={};
+  Object.entries(editFields).forEach(([key,id])=>{
+    const raw=editEl(id).value;
+    let value=editNumbers.has(key)?Number(raw):raw;
+    const before=original[key];
+    if(editNumbers.has(key)){
+      if(!Number.isFinite(value))throw new Error('Informe valores numéricos válidos.');
+      if(value!==Number(before))payload[key]=value;
+    }else if(String(before??'')!==value){
+      if(key==='cliente'||key==='produto')value=value.trim();
+      if(key==='data_vencimento'||key==='data_pagamento')value=value||null;
+      payload[key]=value;
+    }
+  });
+  const next={...original,...payload};
+  if(!next.data_venda||!String(next.cliente||'').trim()||!String(next.produto||'').trim()||Number(next.quantidade)<=0||['valor_unitario','desconto','frete'].some(k=>Number(next[k])<0))throw new Error('Preencha data, cliente e produto, e informe quantidade e valores válidos.');
+  if(next.status_pagamento==='A receber'&&!next.data_vencimento&&(Object.hasOwn(payload,'status_pagamento')||Object.hasOwn(payload,'data_vencimento')))throw new Error('Informe a data de vencimento.');
+  return payload;
+}
+async function saveSaleEdit(event){
+  event.preventDefault();
+  if(!editingSale||editBusy)return;
+  editError('');
+  let payload;
+  try{payload=saleChanges(editingSale);}catch(e){editError(e.message);return;}
+  if(!Object.keys(payload).length){closeSaleEdit();notice('Nenhuma alteração realizada.');return;}
+  editBusy=true;
+  editEl('eSave').disabled=true;
+  try {
+    const r=await sb.from('vendas').update(payload).eq('id',editingSale.id).select('id');
+    if(r.error)throw new Error(r.error.message);
+    if(!Array.isArray(r.data)||r.data.length!==1)throw new Error('A venda não foi atualizada. Verifique as permissões ou a conexão.');
+    editBusy=false;
+    closeSaleEdit();
+    notice('Venda atualizada com sucesso.');
+    await loadData();
+  }catch(e){editError(e.message||'Erro ao salvar. Tente novamente.');}
+  finally{editBusy=false;editEl('eSave').disabled=false;}
+}
+document.getElementById('saleEditDialog').addEventListener('cancel',event=>{if(editBusy)event.preventDefault();else editingSale=null;});
+const deletingSales=new Set();
 async function delSale(id){
-  if(!confirm('Excluir esta venda?'))return;
-  const r=await sb.from('vendas').delete().eq('id',id);
-  if(r.error){notice(r.error.message,'error');return;}
-  notice('Venda excluída.');
-  await loadData();
+  const sale=sales.find(s=>String(s.id)===String(id));
+  if(!sale||deletingSales.has(id))return;
+  if(!confirm('Excluir esta venda definitivamente?\n\n'+sale.cliente+' — '+sale.produto+'\n'+sale.data_venda+' | '+brl(paymentAmount(sale))))return;
+  deletingSales.add(id);
+  try{
+    const r=await sb.from('vendas').delete().eq('id',sale.id).select('id');
+    if(r.error)throw new Error(r.error.message);
+    if(!Array.isArray(r.data)||r.data.length!==1)throw new Error('A venda não foi excluída. Verifique as permissões ou a conexão.');
+    notice('Venda excluída.');
+    await loadData();
+  }catch(e){notice(e.message||'Erro ao excluir venda.','error');}
+  finally{deletingSales.delete(id);}
 }
 function boot(){
   try{
